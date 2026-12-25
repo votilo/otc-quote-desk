@@ -208,14 +208,19 @@ const num=l=>l.map(x=>[+x[0],+x[1]]).filter(x=>x[0]>0&&x[1]>0);
 const FEEDS={
   binance:async a=>{let last;for(const h of['https://api.binance.com','https://data-api.binance.vision']){try{const j=await getJSON(`${h}/api/v3/depth?symbol=${a}USDT&limit=5000`);return{bids:num(j.bids),asks:num(j.asks)}}catch(e){last=e}}throw last},
   okx:async a=>{const j=await getJSON(`https://www.okx.com/api/v5/market/books-full?instId=${a}-USDT&sz=5000`);const d=j.data&&j.data[0];if(!d)throw new Error('no data');return{bids:num(d.bids),asks:num(d.asks)}},
-  coinbase:async a=>{const j=await getJSON(`https://api.exchange.coinbase.com/products/${a}-USD/book?level=2`);return{bids:num(j.bids),asks:num(j.asks)}}
+  coinbase:async a=>{try{const j=await getJSON(`https://api.exchange.coinbase.com/products/${a}-USD/book?level=2`);return{bids:num(j.bids),asks:num(j.asks)}}catch(e){const j=await getJSON(`https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=${a}-USD&limit=5000`);const b=j.pricebook||{};const m=l=>(l||[]).map(x=>[x.price,x.size]);return{bids:num(m(b.bids)),asks:num(m(b.asks))}}}
 };
+async function usdtRate(){ // USD per 1 USDT
+  try{const j=await getJSON('https://api.exchange.coinbase.com/products/USDT-USD/ticker');const p=+j.price;if(p>0.9&&p<1.1)return{r:p,src:'Coinbase'}}catch(e){}
+  try{const j=await getJSON('https://api.coinbase.com/api/v3/brokerage/market/product_book?product_id=USDT-USD&limit=1');const b=j.pricebook;const p=(+b.bids[0].price + +b.asks[0].price)/2;if(p>0.9&&p<1.1)return{r:p,src:'Coinbase'}}catch(e){}
+  for(const h of['https://api.binance.com','https://data-api.binance.vision']){try{const j=await getJSON(`${h}/api/v3/ticker/price?symbol=USDCUSDT`);const p=1/(+j.price);if(p>0.9&&p<1.1)return{r:p,src:'Binance USDC/USDT'}}catch(e){}}
+  return null}
 async function loadLive(asset){
   const jobs=VENUES.map(v=>FEEDS[v.id](asset).then(b=>{if(!b.bids.length||!b.asks.length)throw new Error('empty book');S.books[v.id]=b;S.status[v.id]={ok:true}}).catch(e=>{delete S.books[v.id];S.status[v.id]={ok:false,why:e.name==='AbortError'?'timed out':(String(e.message).includes('Failed to fetch')||e instanceof TypeError)?'blocked from this page':e.message}}));
-  const rj=getJSON('https://api.exchange.coinbase.com/products/USDT-USD/ticker').then(j=>{const p=+j.price;if(p>0.9&&p<1.1){S.rate=p;S.rateLive=true}}).catch(()=>{S.rateLive=false});
+  const rj=usdtRate().then(x=>{if(x){S.rate=x.r;S.rateLive=true;S.rateSrc=x.src}else{S.rateLive=false;S.rateSrc=''}});
   await Promise.all([...jobs,rj]);S.read=new Date();
 }
-function loadSample(asset){S.rate=1.0002;S.rateLive=false;for(const v of VENUES){S.books[v.id]=sampleBook(asset,v.id,S.rate);S.status[v.id]={ok:true}}S.read=new Date()}
+function loadSample(asset){S.rate=1.0002;S.rateLive=false;S.rateSrc='';for(const v of VENUES){S.books[v.id]=sampleBook(asset,v.id,S.rate);S.status[v.id]={ok:true}}S.read=new Date()}
 
 function req(){return{side:$('side').value,asset:$('asset').value,size:parseFloat(String($('size').value).replace(/,/g,'')),ccy:$('ccy').value}}
 function applyText(){const p=parseReq($('reqText').value);if(!p)return false;$('side').value=p.side;$('asset').value=p.asset;$('size').value=String(p.size);$('ccy').value=p.ccy;return true}
@@ -236,7 +241,7 @@ function render(){
   const r=req();const ok=VENUES.filter(v=>S.books[v.id]&&S.status[v.id]&&S.status[v.id].ok);
   // status line
   const chips=VENUES.map(v=>{const s=S.status[v.id]||{};return `<span class="chip ${s.ok?'ok':'fail'}"><span class="dot"></span>${v.name}${s.ok?'':' · '+esc(s.why||'not loaded')}</span>`}).join('');
-  $('status').innerHTML=`<span class="chip"><b>${S.mode==='live'?'Live books':'Sample books'}</b></span>${chips}<span class="chip">Read ${S.read?nowStr(S.read):'–'}</span><span class="chip">USDT/USD ${fmt(S.rate,4)}${S.rateLive?'':S.mode==='live'?' (assumed)':' (sample)'}</span>`;
+  $('status').innerHTML=`<span class="chip"><b>${S.mode==='live'?'Live books':'Sample books'}</b></span>${chips}<span class="chip">Read ${S.read?nowStr(S.read):'–'}</span><span class="chip">USDT/USD ${fmt(S.rate,4)}${S.rateLive?(S.rateSrc?' · '+esc(S.rateSrc):''):S.mode==='live'?' (assumed)':' (sample)'}</span>`;
   const bn=$('banner');
   if(S.mode==='sample'){bn.hidden=false;bn.textContent=S.autoFell?'This viewer does not let the page call the exchanges, so it is showing sample order books with illustrative prices. The pricing logic is the same; open the hosted copy to price against live books.':'Showing sample order books with illustrative prices, not live market data.'}else bn.hidden=true;
   $('modeBtn').textContent=S.mode==='live'?'Use sample books':'Try live books';
