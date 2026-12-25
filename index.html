@@ -243,7 +243,7 @@ function render(){
   const chips=VENUES.map(v=>{const s=S.status[v.id]||{};return `<span class="chip ${s.ok?'ok':'fail'}"><span class="dot"></span>${v.name}${s.ok?'':' · '+esc(s.why||'not loaded')}</span>`}).join('');
   $('status').innerHTML=`<span class="chip"><b>${S.mode==='live'?'Live books':'Sample books'}</b></span>${chips}<span class="chip">Read ${S.read?nowStr(S.read):'–'}</span><span class="chip">USDT/USD ${fmt(S.rate,4)}${S.rateLive?(S.rateSrc?' · '+esc(S.rateSrc):''):S.mode==='live'?' (assumed)':' (sample)'}</span>`;
   const bn=$('banner');
-  if(S.mode==='sample'){bn.hidden=false;bn.textContent=S.autoFell?'This viewer does not let the page call the exchanges, so it is showing sample order books with illustrative prices. The pricing logic is the same; open the hosted copy to price against live books.':'Showing sample order books with illustrative prices, not live market data.'}else bn.hidden=true;
+  if(S.mode==='sample'){bn.hidden=false;if(S.autoFell){bn.innerHTML='This viewer does not let the page call the exchanges, so it is showing sample order books with illustrative prices. The pricing logic is the same; <a href="https://votilo.github.io/otc-quote-desk/">open the live copy</a> to price against real books.'}else bn.textContent='Showing sample order books with illustrative prices, not live market data.'}else bn.hidden=true;
   $('modeBtn').textContent=S.mode==='live'?'Use sample books':'Try live books';
   const warn=$('warn');warn.hidden=true;
   if(!(r.size>0)||!ok.length){$('venueRows').innerHTML='';$('tPx').textContent='–';$('msg').textContent=ok.length?'Enter a size.':'No venue loaded.';return}
